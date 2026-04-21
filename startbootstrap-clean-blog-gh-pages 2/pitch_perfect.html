@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pitch Perfect</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #111;
+      color: #eee;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 1.5rem 1rem 3rem;
+    }
+
+    h1 {
+      font-size: 2rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      margin-bottom: 0.25rem;
+      color: #fff;
+    }
+
+    .subtitle {
+      font-size: 0.9rem;
+      color: #888;
+      margin-bottom: 1.2rem;
+    }
+
+    #scoreboard {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 1rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .stat-card {
+      background: #1e1e1e;
+      border: 0.5px solid #333;
+      border-radius: 8px;
+      padding: 0.5rem 1rem;
+      text-align: center;
+      min-width: 80px;
+    }
+
+    .stat-label { font-size: 11px; color: #777; text-transform: uppercase; letter-spacing: 0.06em; }
+    .stat-val { font-size: 22px; font-weight: 500; color: #fff; }
+
+    #canvas-wrap {
+      width: 100%;
+      max-width: 620px;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      border-radius: 12px;
+      border: 0.5px solid #333;
+      background: #1a2a1a;
+    }
+
+    #pitch-info {
+      text-align: center;
+      font-size: 14px;
+      color: #aaa;
+      margin: 0.5rem 0;
+      min-height: 22px;
+    }
+
+    #result-msg {
+      text-align: center;
+      font-size: 20px;
+      font-weight: 500;
+      min-height: 30px;
+      margin: 0.3rem 0;
+      color: #fff;
+    }
+
+    #count-display {
+      text-align: center;
+      font-size: 13px;
+      color: #777;
+      margin-top: 0.25rem;
+    }
+
+    #controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 0.9rem;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    #swing-btn {
+      padding: 10px 36px;
+      font-size: 16px;
+      font-weight: 500;
+      border-radius: 8px;
+      border: 0.5px solid #555;
+      background: #fff;
+      color: #111;
+      cursor: pointer;
+      transition: background 0.1s, transform 0.1s;
+    }
+
+    #swing-btn:hover { background: #e0e0e0; }
+    #swing-btn:active { transform: scale(0.97); }
+    #swing-btn:disabled { opacity: 0.35; cursor: default; }
+
+    #start-btn {
+      padding: 10px 24px;
+      font-size: 14px;
+      border-radius: 8px;
+      border: 0.5px solid #444;
+      background: #1e1e1e;
+      color: #ddd;
+      cursor: pointer;
+    }
+
+    #start-btn:hover { background: #2a2a2a; }
+
+    #mute-btn {
+      padding: 8px 14px;
+      font-size: 13px;
+      border-radius: 8px;
+      border: 0.5px solid #333;
+      background: transparent;
+      color: #777;
+      cursor: pointer;
+    }
+
+    #mute-btn:hover { background: #1e1e1e; color: #aaa; }
+
+    .pitch-badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+
+    .badge-fast   { background: #3a1010; color: #f09595; }
+    .badge-curve  { background: #0e1e30; color: #85b7eb; }
+    .badge-change { background: #2a1c00; color: #fac775; }
+
+    .hint {
+      margin-top: 1.2rem;
+      font-size: 12px;
+      color: #555;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Pitch Perfect</h1>
+  <p class="subtitle">a softball batting game — swing at the right moment!</p>
+
+  <div id="scoreboard">
+    <div class="stat-card"><div class="stat-label">hits</div><div class="stat-val" id="hits-val">0</div></div>
+    <div class="stat-card"><div class="stat-label">at bats</div><div class="stat-val" id="ab-val">0</div></div>
+    <div class="stat-card"><div class="stat-label">avg</div><div class="stat-val" id="avg-val">.000</div></div>
+    <div class="stat-card"><div class="stat-label">streak</div><div class="stat-val" id="streak-val">0</div></div>
+    <div class="stat-card"><div class="stat-label">best streak</div><div class="stat-val" id="best-val">0</div></div>
+  </div>
+
+  <div id="canvas-wrap">
+    <canvas id="field" width="620" height="340"></canvas>
+  </div>
+
+  <div id="pitch-info">press start to begin</div>
+  <div id="result-msg"></div>
+  <div id="count-display">balls: 0 &nbsp;|&nbsp; strikes: 0 &nbsp;|&nbsp; outs: 0</div>
+
+  <div id="controls">
+    <button id="swing-btn" disabled>swing!</button>
+    <button id="start-btn">start game</button>
+    <button id="mute-btn">sound: on</button>
+  </div>
+
+  <p class="hint">tip: press spacebar to swing</p>
+
+<script>
+const canvas = document.getElementById('field');
+const ctx = canvas.getContext('2d');
+const W = 620, H = 340;
+
+let muted = false;
+let audioCtx = null;
+
+function getAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playTone(opts) {
+  if (muted) return;
+  try {
+    const ac = getAudio();
+    const { type = 'sine', freq = 440, freq2, duration = 0.15, gain = 0.3, attack = 0.01 } = opts;
+    const osc = ac.createOscillator();
+    const gainNode = ac.createGain();
+    osc.connect(gainNode);
+    gainNode.connect(ac.destination);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ac.currentTime);
+    if (freq2) osc.frequency.linearRampToValueAtTime(freq2, ac.currentTime + duration);
+    gainNode.gain.setValueAtTime(0, ac.currentTime);
+    gainNode.gain.linearRampToValueAtTime(gain, ac.currentTime + attack);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+    osc.start(ac.currentTime);
+    osc.stop(ac.currentTime + duration + 0.05);
+  } catch(e) {}
+}
+
+function playNoise(opts) {
+  if (muted) return;
+  try {
+    const ac = getAudio();
+    const { duration = 0.1, gain = 0.2, freq = 800, q = 1 } = opts;
+    const bufSize = Math.floor(ac.sampleRate * duration);
+    const buf = ac.createBuffer(1, bufSize, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource();
+    src.buffer = buf;
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = q;
+    const gainNode = ac.createGain();
+    gainNode.gain.setValueAtTime(gain, ac.currentTime);
+    gainNode.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + duration);
+    src.connect(filter);
+    filter.connect(gainNode);
+    gainNode.connect(ac.destination);
+    src.start();
+    src.stop(ac.currentTime + duration);
+  } catch(e) {}
+}
+
+function soundCrack()  { playNoise({ duration: 0.18, gain: 0.6, freq: 1200, q: 0.8 }); playTone({ type: 'triangle', freq: 320, freq2: 80, duration: 0.2, gain: 0.25 }); }
+function soundMiss()   { playTone({ type: 'sine', freq: 280, freq2: 220, duration: 0.18, gain: 0.2 }); playNoise({ duration: 0.09, gain: 0.12, freq: 400, q: 2 }); }
+function soundStrike() { playTone({ type: 'sawtooth', freq: 180, freq2: 130, duration: 0.22, gain: 0.18 }); }
+function soundBall()   { playTone({ type: 'sine', freq: 520, freq2: 560, duration: 0.14, gain: 0.15 }); }
+function soundOut()    { [0,120,270].forEach((d,i) => setTimeout(() => playTone({ type: 'sawtooth', freq: [200,160,120][i], duration: [0.1,0.15,0.25][i], gain: 0.2 }), d)); }
+function soundWalk()   { [0,120,240].forEach((d,i) => setTimeout(() => playTone({ type: 'sine', freq: [440,494,523][i], duration: 0.15, gain: 0.18 }), d)); }
+function soundGameOver(){ [0,150,300,500].forEach((d,i) => setTimeout(() => playTone({ type: 'triangle', freq: [392,330,294,220][i], duration: 0.3, gain: 0.25 }), d)); }
+function soundWhoosh() { playNoise({ duration: 0.22, gain: 0.08, freq: 900, q: 3 }); }
+function soundHR()     { soundCrack(); setTimeout(() => { [0,100,200,300].forEach((d,i) => setTimeout(() => playTone({ type: 'triangle', freq: [523,587,659,784][i], duration: 0.18, gain: 0.22 }), d)); }, 80); }
+
+document.getElementById('mute-btn').addEventListener('click', () => {
+  muted = !muted;
+  document.getElementById('mute-btn').textContent = muted ? 'sound: off' : 'sound: on';
+});
+
+let state = 'idle', ball = null, animId = null, swingPressed = false;
+let hits = 0, atBats = 0, streak = 0, bestStreak = 0;
+let balls = 0, strikes = 0, outs = 0;
+
+const PITCH_TYPES = [
+  { name: 'fastball', speed: 10, curve: 0,   color: '#E24B4A', badge: 'badge-fast'   },
+  { name: 'curveball',speed: 7.5, curve: 3.2, color: '#378ADD', badge: 'badge-curve'  },
+  { name: 'changeup', speed: 5,  curve: 0.8, color: '#EF9F27', badge: 'badge-change' },
+];
+
+const ZONE = { x: 240, y: 140, w: 140, h: 100 };
+
+function drawField() {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#1a2a1a';
+  ctx.fillRect(0, 0, W, H);
+  const sw = Math.floor(W / 10);
+  for (let i = 0; i < 10; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#3a6b24' : '#336120';
+    ctx.fillRect(i * sw, 0, sw, H);
+  }
+  ctx.fillStyle = '#c8a97a';
+  ctx.beginPath(); ctx.ellipse(310, H - 20, 220, 30, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#b8946a'; ctx.fillRect(260, 130, 100, 180);
+  ctx.fillStyle = '#d4a97a';
+  ctx.beginPath(); ctx.arc(310, 130, 50, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)'; ctx.lineWidth = 2;
+  ctx.strokeRect(ZONE.x, ZONE.y, ZONE.w, ZONE.h);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(ZONE.x, ZONE.y, ZONE.w, ZONE.h);
+  ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.font = '11px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('strike zone', ZONE.x + ZONE.w / 2, ZONE.y - 6);
+  ctx.fillStyle = '#f5f0e8'; ctx.fillRect(285, H - 24, 50, 28);
+  ctx.fillStyle = '#888'; ctx.fillRect(285, H - 24, 50, 3);
+  drawBatter();
+}
+
+function drawBatter() {
+  const bx = 160, by = 200;
+  ctx.fillStyle = '#d4a97a'; ctx.beginPath(); ctx.arc(bx, by-60, 15, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#cc2244'; ctx.fillRect(bx-12, by-80, 24, 14);
+  ctx.fillStyle = '#cc2244'; ctx.fillRect(bx-8, by-45, 16, 40);
+  ctx.strokeStyle = '#cc2244'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(bx+8, by-30); ctx.lineTo(bx+30, by-50); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx-8, by); ctx.lineTo(bx-15, by+40); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(bx+8, by); ctx.lineTo(bx+15, by+40); ctx.stroke();
+}
+
+function drawPitcher() {
+  const px = 310, py = 80;
+  ctx.fillStyle = '#88aaff'; ctx.beginPath(); ctx.arc(px, py-20, 12, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#4466cc'; ctx.fillRect(px-8, py-8, 16, 28);
+}
+
+function randomPitch() {
+  const t = PITCH_TYPES[Math.floor(Math.random() * PITCH_TYPES.length)];
+  const tx = ZONE.x + 10 + Math.random() * (ZONE.w - 20);
+  const ty = ZONE.y + 10 + Math.random() * (ZONE.h - 20);
+  const outside = Math.random() < 0.28;
+  const ox = outside ? (Math.random() < 0.5 ? -65 : 65) : 0;
+  const oy = outside ? (Math.random() < 0.5 ? -55 : 55) : 0;
+  return { type: t, startX: 310, startY: 80, endX: tx+ox, endY: ty+oy, progress: 0, inZone: !outside, landed: false };
+}
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+function easeIn(t) { return t * t; }
+
+function getBallPos(b) {
+  const t = b.progress, et = easeIn(t);
+  return {
+    x: lerp(b.startX, b.endX, et),
+    y: lerp(b.startY, b.endY, et) + Math.sin(t * Math.PI) * b.type.curve * 30,
+    size: lerp(4, 14, et)
+  };
+}
+
+function drawBall(b) {
+  const { x, y, size } = getBallPos(b);
+  ctx.fillStyle = b.type.color; ctx.beginPath(); ctx.arc(x, y, size, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(x, y, size*0.6, 0.3, 1.5); ctx.stroke();
+}
+
+function updateCount() {
+  document.getElementById('count-display').innerHTML = `balls: ${balls} &nbsp;|&nbsp; strikes: ${strikes} &nbsp;|&nbsp; outs: ${outs}`;
+}
+
+function updateScoreboard() {
+  document.getElementById('hits-val').textContent = hits;
+  document.getElementById('ab-val').textContent = atBats;
+  const avg = atBats === 0 ? '.000' : '.' + String(Math.round(hits / atBats * 1000)).padStart(3, '0');
+  document.getElementById('avg-val').textContent = avg;
+  document.getElementById('streak-val').textContent = streak;
+  document.getElementById('best-val').textContent = bestStreak;
+}
+
+function showResult(msg, color) {
+  const el = document.getElementById('result-msg');
+  el.textContent = msg; el.style.color = color || '#fff';
+  setTimeout(() => { el.textContent = ''; }, 1400);
+}
+
+function setPitchInfo(msg) { document.getElementById('pitch-info').innerHTML = msg; }
+function setSwingEnabled(v) { document.getElementById('swing-btn').disabled = !v; }
+
+function startPitch() {
+  if (outs >= 3) { endGame(); return; }
+  state = 'pitching'; swingPressed = false;
+  ball = randomPitch();
+  setSwingEnabled(true);
+  setPitchInfo(`incoming — <span class="pitch-badge ${ball.type.badge}">${ball.type.name}</span>`);
+  document.getElementById('result-msg').textContent = '';
+  soundWhoosh();
+
+  function animate() {
+    ball.progress = Math.min(ball.progress + 0.018 * ball.type.speed / 8, 1);
+    drawField(); drawPitcher(); drawBall(ball);
+    if (ball.progress < 1) {
+      animId = requestAnimationFrame(animate);
+    } else {
+      ball.landed = true; state = 'result'; setSwingEnabled(false);
+      if (!swingPressed) {
+        if (ball.inZone) {
+          strikes++; soundStrike(); showResult('strike! (looking)', '#f09595');
+          if (strikes >= 3) { outs++; strikes = 0; atBats++; streak = 0; soundOut(); showResult('struck out!', '#f09595'); }
+        } else {
+          balls++; soundBall(); showResult('ball', '#85b7eb');
+          if (balls >= 4) { balls = 0; soundWalk(); showResult('walk!', '#85b7eb'); }
+        }
+        updateCount(); updateScoreboard();
+        setTimeout(startPitch, 950);
+      }
+    }
+  }
+  animate();
+}
+
+function handleSwing() {
+  if (state !== 'pitching' || swingPressed) return;
+  swingPressed = true; setSwingEnabled(false);
+  cancelAnimationFrame(animId);
+  const hitWindow = ball.progress > 0.72 && ball.progress < 0.97;
+  const contact = hitWindow && ball.inZone;
+  if (contact) {
+    const quality = ball.progress > 0.78 && ball.progress < 0.92;
+    hits++; atBats++; streak++; bestStreak = Math.max(bestStreak, streak);
+    balls = 0; strikes = 0;
+    if (quality && streak >= 3) { soundHR(); showResult('CRACK! perfect hit!', '#63C44A'); }
+    else { soundCrack(); showResult(quality ? 'crack! solid hit!' : 'hit!', '#63C44A'); }
+    flashBat();
+  } else {
+    soundMiss();
+    showResult(ball.progress < 0.72 ? 'too early — swing and a miss!' : 'swing and a miss!', '#f09595');
+    strikes++; atBats++; streak = 0;
+    if (strikes >= 3) { outs++; strikes = 0; soundOut(); showResult('struck out!', '#f09595'); }
+  }
+  updateCount(); updateScoreboard(); drawField(); drawPitcher();
+  state = 'result';
+  if (outs < 3) setTimeout(startPitch, 1000);
+  else setTimeout(endGame, 1000);
+}
+
+function flashBat() {
+  let f = 0;
+  const id = setInterval(() => {
+    drawField();
+    if (f % 2 === 0) { ctx.fillStyle = 'rgba(255,255,100,0.35)'; ctx.fillRect(0, 0, W, H); }
+    if (++f > 4) clearInterval(id);
+  }, 60);
+}
+
+function endGame() {
+  state = 'idle'; setSwingEnabled(false); soundGameOver();
+  const avg = atBats === 0 ? '.000' : '.' + String(Math.round(hits / atBats * 1000)).padStart(3, '0');
+  setPitchInfo(`game over — you batted ${avg} with ${hits} hit${hits !== 1 ? 's' : ''}!`);
+  document.getElementById('result-msg').textContent = '';
+  document.getElementById('start-btn').textContent = 'play again';
+}
+
+document.getElementById('swing-btn').addEventListener('click', handleSwing);
+document.getElementById('start-btn').addEventListener('click', () => {
+  hits = 0; atBats = 0; streak = 0; balls = 0; strikes = 0; outs = 0;
+  updateScoreboard(); updateCount();
+  document.getElementById('start-btn').textContent = 'restart';
+  document.getElementById('result-msg').textContent = '';
+  startPitch();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.code === 'Space' || e.code === 'ArrowRight') { e.preventDefault(); handleSwing(); }
+});
+
+drawField();
+drawPitcher();
+</script>
+</body>
+</html>
